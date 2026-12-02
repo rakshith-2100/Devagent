@@ -1,4 +1,33 @@
-# devagent
+<h1 align="center">devagent</h1>
+
+<p align="center">
+  <b>A terminal coding agent where safety is built in, not hoped for.</b><br>
+  Every run happens on its own git branch. Every action crosses a policy engine. Nothing is merged until you say so.
+</p>
+
+<p align="center">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="LangGraph" src="https://img.shields.io/badge/orchestration-LangGraph-1C3C3C">
+  <img alt="Amazon Bedrock" src="https://img.shields.io/badge/models-Amazon%20Bedrock%20%7C%20OpenRouter-FF9900?logo=amazonaws&logoColor=white">
+  <img alt="Tested on Windows" src="https://img.shields.io/badge/tested%20on-Windows%2011-0078D6?logo=windows&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="docs/demo.mp4">
+    <img src="docs/demo-thumb.png" alt="Watch the devagent demo (1:44)" width="760">
+  </a>
+  <br>
+  <sub>▶ <a href="docs/demo.mp4"><b>Watch the 1:44 demo</b></a>: a coupon bug in a small web shop, found and fixed end to end.</sub>
+</p>
+
+### In the demo
+
+1. A bookshop web app has a bug: applying coupon `SAVE10` makes the total go **up**, and two tests fail.
+2. `devagent --goal "..."` explores the repo, plans, reads the pricing code, fixes the one-line sign error and runs the tests.
+3. The change is committed to its own `devagent/<run-id>` branch. You are asked before it is merged.
+4. `pytest` goes from 2 failing to **24 passing**, and the UI shows the correct total.
+
+---
 
 A coding agent for your terminal. Give it a task in plain English, and it explores your repository, makes focused edits, runs your tests and reports what it did, all inside an isolated git branch so your working copy is never touched until you decide.
 
@@ -188,6 +217,7 @@ Inside the interactive prompt:
 | `/help` | list commands |
 | `/plan [on\|off]` | toggle plan mode, or show the current plan |
 | `/diff` | git status and diff stat of the agent's worktree |
+| `/merge` | merge this session's branch into your checkout (asks first; a conflict is aborted and leaves your checkout untouched) |
 | `/notes` | show the agent's `NOTES.md` scratchpad |
 | `/budget` | steps, tokens and cost used so far |
 | `/mode <m>` | switch between `default`, `careful`, `yolo` |
@@ -545,6 +575,7 @@ All settings are environment variables. `.env.example` lists every one with comm
 | `DEVAGENT_CONTEXT_WINDOW`, `_COMPACTION_RATIO`, `_KEEP_RECENT` | Context management |
 | `DEVAGENT_ENABLE_DELEGATE` | Expose the `delegate` tool |
 | `DEVAGENT_USE_WORKTREE` | Set to `0` to work directly in the repository |
+| `DEVAGENT_AUTO_COMMIT` | Default `1`: commit the agent's changes to its branch at the end of each run (not `NOTES.md`). Set to `0` to leave them uncommitted in the worktree |
 | `DEVAGENT_SANDBOX` | `local` (default) or `docker` |
 | `DEVAGENT_LOG_PROMPTS` | Write prompt and transcript logs |
 | `DEVAGENT_PRICE_*` | Per-million-token prices for the cost estimate |
