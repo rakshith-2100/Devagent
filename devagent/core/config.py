@@ -157,6 +157,7 @@ class Config:
     budget: Budget = field(default_factory=Budget)
     enable_delegate: bool = False
     use_worktree: bool = True
+    auto_commit: bool = True  # commit the agent's changes to its branch at the end of a run
     devagent_dir: str = ".devagent"
     log_prompts: bool = True
     max_test_attempts: int = 3
@@ -224,6 +225,7 @@ class Config:
         )
         cfg.enable_delegate = _env_bool("DEVAGENT_ENABLE_DELEGATE", cfg.enable_delegate)
         cfg.use_worktree = _env_bool("DEVAGENT_USE_WORKTREE", cfg.use_worktree)
+        cfg.auto_commit = _env_bool("DEVAGENT_AUTO_COMMIT", cfg.auto_commit)
         cfg.log_prompts = _env_bool("DEVAGENT_LOG_PROMPTS", cfg.log_prompts)
         cfg.sandbox = os.getenv("DEVAGENT_SANDBOX", cfg.sandbox).strip().lower()
         cfg.docker_image = os.getenv("DEVAGENT_DOCKER_IMAGE", cfg.docker_image)

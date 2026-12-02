@@ -94,6 +94,7 @@ def render_report(
     files_changed: list[str],
     transcript: Optional[str],
     show_text: bool = False,
+    commit: Optional[str] = None,
 ) -> None:
     style = OUTCOME_STYLE.get(result.outcome.value, "white")
     console.rule(f"[{style}]{result.outcome.value}[/{style}]")
@@ -107,6 +108,8 @@ def render_report(
     table.add_row("tests", {True: "[green]passed[/green]", False: "[red]failing[/red]", None: "[dim]not run[/dim]"}[result.tests_passed])
     table.add_row("files", ", ".join(files_changed) if files_changed else "[dim]none changed[/dim]")
     table.add_row("branch", f"{branch}  [dim]{root}[/dim]")
+    if commit:
+        table.add_row("commit", f"{commit}  [dim]review: git diff main...{branch}[/dim]")
     if transcript:
         table.add_row("logs", f"[dim]{transcript}[/dim]")
     console.print(table)

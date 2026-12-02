@@ -18,7 +18,7 @@ from ..core.planner import run_plan_mode
 from ..core.session import close_runtime, create_runtime, devagent_dir
 from ..core.sessions import SessionMeta, find_session, list_sessions, record_turn, restore_from_checkpoint
 from ..core.types import RunOutcome
-from ..sandbox.local import git_root
+from ..sandbox.local import current_branch, git_root, is_merged, merge_branch
 from ..trace.tracer import Tracer
 from ..trace.view import find_run, list_runs, render_step, render_timeline, summarize
 from .render import RichObserver, interactive_approval, interactive_plan_review, render_plan_panel, render_report
@@ -28,6 +28,7 @@ HELP = """commands:
   /plan           show the agent's current plan
   /trace          print this session's trace timeline
   /diff           show the worktree diff
+  /merge          merge this session's branch into your checkout (asks first)
   /notes          print NOTES.md
   /budget         show the limits in force
   /mode <m>       switch run mode: default | careful | yolo
@@ -343,6 +344,28 @@ def _print_banner(console: Console, rt: Any, cfg: Config) -> None:
     console.print("[dim]type a task, or /help[/dim]")
 
 
+def _offer_merge(rt: Any, console: Console) -> None:
+    """Ask the user whether to merge the session branch into their checkout. Never merges unasked."""
+    if not rt.branch or rt.root.resolve() == rt.repo_root.resolve():
+        return  # no worktree branch (--no-worktree): nothing to merge
+    if is_merged(rt.repo_root, rt.branch):
+        return  # nothing new on the branch (or already merged)
+    target = current_branch(rt.repo_root) or "your checkout"
+    try:
+        answer = console.input(f"[bold]merge[/bold] {rt.branch} into [bold]{target}[/bold]? [y/N]: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        console.print()
+        return
+    if answer not in ("y", "yes"):
+        console.print(f"[dim]not merged. Later: /merge, or git merge {rt.branch}[/dim]")
+        return
+    ok, msg = merge_branch(rt.repo_root, rt.branch)
+    if ok:
+        console.print(f"[green]merged into {target}[/green] [dim]{msg}[/dim]")
+    else:
+        console.print(f"[red]merge failed and was aborted; your checkout is unchanged.[/red]\n[dim]{msg}[/dim]")
+
+
 def _run_goal(rt: Any, cfg: Config, goal: str, console: Console, *, plan_mode: bool, graph: Any = None) -> RunOutcome:
     approve = interactive_approval(console)
     if plan_mode:
@@ -362,7 +385,9 @@ def _run_goal(rt: Any, cfg: Config, goal: str, console: Console, *, plan_mode: b
         files_changed=sorted(rt.files_changed),
         transcript=transcript,
         show_text=plan_mode,  # single runs already streamed the final message as the last assistant turn
+        commit=getattr(rt, "commit_sha", None),
     )
+    _offer_merge(rt, console)
     return result.outcome
 
 
@@ -446,6 +471,11 @@ def cmd_main(args: argparse.Namespace, console: Console) -> int:
                 console.print(res.stdout or "(no changes)")
                 res = rt.sandbox.run_git("status", "--short")
                 console.print(res.stdout or "")
+            elif cmd == "merge":
+                if is_merged(rt.repo_root, rt.branch):
+                    console.print("nothing to merge (the branch has no commits your checkout lacks)")
+                else:
+                    _offer_merge(rt, console)
             elif cmd == "notes":
                 console.print(rt.notes.read())
             elif cmd == "budget":

@@ -32,6 +32,7 @@ from ..context.budget import BudgetTracker, estimate_tokens
 from ..context.compaction import compact_messages, messages_tokens
 from ..policy.approval import ApprovalHandler, ApprovalRequest, ApprovalResponse, auto_reject, build_request
 from ..prompts import render_prompt
+from ..sandbox.local import commit_worktree
 from ..trace.promptlog import PromptLogger
 from ..trace.tracer import Tracer
 from .model import ModelError, _text_of, usage_from_message
@@ -427,6 +428,8 @@ def run_agent(
         stop_reason = f"{type(e).__name__}: {e}"
         rt.tracer.note("exception", error=str(e), traceback=traceback.format_exc())
 
+    _commit_run_changes(rt, goal, outcome)
+
     wall = time.monotonic() - started
     usage = Usage(**rt.budget.usage.as_dict())
     rr = RunResult(
@@ -450,9 +453,29 @@ def run_agent(
         stop_reason=stop_reason,
         usage=usage.as_dict(),
     )
-    rt.promptlog.finish({**rr.as_dict(), "run_id": rt.run_id, "branch": rt.branch, "root": str(rt.root), "files_changed": sorted(rt.files_changed)})
+    rt.promptlog.finish({**rr.as_dict(), "run_id": rt.run_id, "branch": rt.branch, "root": str(rt.root), "files_changed": sorted(rt.files_changed), "commit": rt.commit_sha})
     rt.observer.on_run_end(rr)
     return rr
+
+
+def _commit_run_changes(rt: AgentRuntime, goal: str, outcome: RunOutcome) -> None:
+    """Commit the agent's edits to its own branch so `git diff main...<branch>` shows them.
+
+    Only for a top-level run in a real worktree (never a delegate/planner child, never
+    the user's own checkout), and only if DEVAGENT_AUTO_COMMIT is on. Never raises.
+    """
+    rt.commit_sha = None
+    if not rt.config.auto_commit or rt.parent_run_id or not rt.branch:
+        return
+    try:
+        if rt.root.resolve() == rt.repo_root.resolve():
+            return
+        first_line = goal.strip().splitlines()[0] if goal.strip() else "agent run"
+        message = f"devagent: {first_line[:60]}\n\nrun {rt.run_id}, outcome: {outcome.value}"
+        rt.commit_sha = commit_worktree(rt.root, message)
+        rt.tracer.note("commit", sha=rt.commit_sha, branch=rt.branch)
+    except Exception as e:  # noqa: BLE001 - a failed commit must never fail the run
+        rt.tracer.note("commit_failed", error=str(e))
 
 
 # ---------------------------------------------------------------- delegate

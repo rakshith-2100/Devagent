@@ -99,6 +99,7 @@ class AgentRuntime:
     plan: list[PlanStep] = field(default_factory=list)
     files_changed: set[str] = field(default_factory=set)
     tests_passed: Optional[bool] = None
+    commit_sha: Optional[str] = None  # set when the run's changes were committed to the branch
     test_runs: int = 0
     consecutive_test_failures: int = 0
     tool_calls: int = 0

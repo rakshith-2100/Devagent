@@ -332,6 +332,61 @@ def restore_worktree(repo_root: Path, worktree: Path, branch: str) -> Path:
     return worktree.resolve()
 
 
+def commit_worktree(worktree: Path, message: str, *, exclude: tuple[str, ...] = ("NOTES.md",)) -> Optional[str]:
+    """Commit everything the agent changed in its worktree. Returns the short sha, or None.
+
+    None means there was nothing to commit or git refused (for example a failing
+    pre-commit hook); the changes then simply stay in the worktree as before.
+    The agent's NOTES.md scratchpad is left out of the commit.
+    """
+    worktree = Path(worktree)
+    try:
+        add = _git(worktree, "add", "-A", "--", ".", *[f":(exclude){p}" for p in exclude])
+        if add.returncode != 0:
+            return None
+        if _git(worktree, "diff", "--cached", "--quiet").returncode == 0:
+            return None  # nothing staged
+        ident: list[str] = []
+        if not _git(worktree, "config", "user.name").stdout.strip():
+            ident += ["-c", "user.name=devagent"]
+        if not _git(worktree, "config", "user.email").stdout.strip():
+            ident += ["-c", "user.email=devagent@localhost"]
+        res = _git(worktree, *ident, "commit", "-q", "-m", message)
+        if res.returncode != 0:
+            return None
+        sha = _git(worktree, "rev-parse", "--short", "HEAD")
+        return sha.stdout.strip() or None
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return None
+
+
+def current_branch(repo_root: Path) -> str:
+    res = _git(Path(repo_root), "rev-parse", "--abbrev-ref", "HEAD")
+    return res.stdout.strip() if res.returncode == 0 else ""
+
+
+def is_merged(repo_root: Path, branch: str) -> bool:
+    """True if `branch` is already contained in the repository's current HEAD."""
+    return _git(Path(repo_root), "merge-base", "--is-ancestor", branch, "HEAD").returncode == 0
+
+
+def merge_branch(repo_root: Path, branch: str) -> tuple[bool, str]:
+    """Merge `branch` into whatever the user's checkout currently has. Returns (ok, message).
+
+    Only ever called after the user approved it. On any failure (conflict, dirty tree)
+    the merge is aborted so the checkout is left exactly as it was.
+    """
+    repo_root = Path(repo_root)
+    try:
+        res = _git(repo_root, "merge", "--no-edit", branch)
+        if res.returncode == 0:
+            return True, (res.stdout.strip().splitlines() or ["merged"])[0]
+        _git(repo_root, "merge", "--abort")
+        return False, (res.stderr.strip() or res.stdout.strip() or "git merge failed")
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+        return False, str(e)
+
+
 def remove_worktree(repo_root: Path, worktree: Path, *, delete_branch: bool = False, branch: str = "") -> None:
     repo_root = Path(repo_root).resolve()
     _git(repo_root, "worktree", "remove", "--force", str(worktree))
